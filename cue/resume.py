@@ -40,6 +40,9 @@ def resume_prompt(bullets: dict[int, str], focus: str = "") -> str:
         "Skip bullets that already communicate clearly or lack facts. Use concise plain text with no Markdown. "
         'Return JSON only: {"suggestions":[{"line":0,"replacement":"plain text","reason":"specific wording improvement"}]}. '
         "Use the supplied line keys and return at most 12 suggestions.\n"
+        "Shape each replacement as action, result and method (Google's X-Y-Z: accomplished X, measured by Y, "
+        "by doing Z): start with a past-tense action verb, then the result and how, but only the parts the "
+        "source states; never write a noun phrase followed by a colon.\n"
         f"Coaching focus: {focus or 'Clear action, ownership, and result where already stated.'}\n"
         f"Source bullets by line: {json.dumps(bullets, ensure_ascii=False)}"
     )

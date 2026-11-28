@@ -122,6 +122,7 @@ class ResumeTests(unittest.TestCase):
         bullets = resume_bullets(markdown)
         self.assertEqual(set(bullets), {2, 3})
         self.assertNotIn("negotiations", resume_prompt(bullets))
+        self.assertIn("X-Y-Z", resume_prompt(bullets))  # action, result, method; only stated facts
         reply = {"suggestions": [
             {"line": 2, "replacement": "Helped build a tool for 200 staff.", "reason": "Invented"},
             {"line": 6, "replacement": "Other", "reason": "Private"},
