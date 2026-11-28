@@ -1,0 +1,10 @@
+.cue-key
+__pycache__/
+.DS_Store
+
+# CC BY-NC-SA product skills stay local (see .claude/skills/SOURCES.md)
+/.claude/skills/jobs-to-be-done/
+/.claude/skills/assumption-mapping/
+/.claude/skills/discovery-interview-prep/
+/.claude/skills/opportunity-solution-tree/
+/.claude/skills/pol-probe/
