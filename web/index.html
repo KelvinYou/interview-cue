@@ -85,7 +85,7 @@ header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:10px;alig
 .sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 #card .body:not(.draft){max-height:58vh;overflow:auto}
 #card details.notes{margin-top:12px}
-#card details.notes summary,details.breakdown summary,#scoring-guide summary,#setup details summary{cursor:pointer;color:var(--muted);min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
+#card details.notes summary,details.breakdown summary,#scoring-guide summary,#setup details summary,#resume details summary{cursor:pointer;color:var(--muted);min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::before{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .12s;flex:none}
 details[open]>summary::before{transform:rotate(45deg)}
@@ -156,6 +156,9 @@ table.plan td:first-child{font-weight:600;white-space:nowrap}
 #resume-file{width:100%;font-size:14px;color:var(--muted)}
 #resume-file::file-selector-button{font:inherit;font-weight:500;color:var(--text);background:var(--color-neutral);border:0;border-radius:var(--r-el);min-height:var(--size-element-md,40px);padding:0 14px;margin-right:12px;cursor:pointer}
 .resume-change del{color:var(--muted)}
+#resume-sheet{display:block;width:100%;min-height:400px;margin-top:14px;border:1px solid var(--line);border-radius:var(--r-el);background:#e9ebee}
+#resume details.fmt pre{white-space:pre-wrap;background:var(--panel-2);border-radius:var(--r-el);padding:12px;font:13px/1.5 var(--font-family-code);margin-top:8px}
+#resume .step-title{display:block}
 
 /* Setup: first-run explanation */
 #setup{max-width:860px;margin:0 auto;padding:32px 16px 64px}
@@ -265,16 +268,34 @@ code{font-family:var(--font-family-code);font-size:.9em;background:var(--panel-2
       <div class="panel fb hidden" id="preportbox" style="margin-top:16px"></div>
     </section>
     <section id="resume" class="hidden">
+      <div class="intro" data-intro="resume"><div><b>Turn a plain-text résumé into a recruiter-ready PDF.</b>
+        One column, dates on the left, real text that application systems can read, on one page when it fits. The AI can also tighten your bullets without changing facts or numbers.</div>
+        <button type="button" data-dismiss="resume" aria-label="Hide this tip">✕</button></div>
       <div class="panel">
-        <h1>Review résumé bullets</h1>
-        <p class="help">Pick your résumé as a Markdown (.md) file. The AI suggests clearer wording for each bullet without changing your facts or numbers; you choose which changes to keep, then download a new copy.</p>
-        <div class="row"><label for="resume-file">Markdown résumé</label><input type="file" id="resume-file" accept=".md,.markdown"></div>
+        <p class="step-title">1 · Your résumé</p>
+        <p class="help">A Markdown (.md) file in the résumé format. Start from the template, or try the sample to see the result.</p>
+        <div class="row"><input type="file" id="resume-file" accept=".md,.markdown" aria-label="Markdown résumé"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="resume-sample">Try a sample résumé</button>
+          <button id="resume-template">Download the template</button>
+        </div>
+        <details class="fmt"><summary>Résumé format</summary><pre id="resume-format"></pre></details>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <p class="step-title">2 · Tighten the wording <span class="help">(optional)</span></p>
+        <p class="help">Suggestions start each bullet with what you did, then the result and how, using only facts already in the bullet. Pick the ones to keep.</p>
         <div class="row">
-          <button class="primary" id="resume-suggest" disabled>Suggest improvements</button>
-          <button id="resume-download" disabled>Download updated résumé (.md)</button>
+          <button id="resume-suggest" disabled>Suggest improvements</button>
+          <button id="resume-download" disabled>Download updated .md</button>
         </div>
         <p id="resume-status" class="help" role="status"></p>
         <div id="resume-review" class="fb"></div>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <p class="step-title">3 · Save as PDF</p>
+        <p class="help">Preview below. <b>Save as PDF</b> opens the print window: choose “Save as PDF” as the destination and turn off headers and footers.</p>
+        <div class="row"><button class="primary" id="resume-print" disabled>Save as PDF</button><span class="help" id="resume-pages"></span></div>
+        <iframe id="resume-sheet" title="Résumé preview" class="hidden"></iframe>
       </div>
     </section>
   </main>
@@ -881,12 +902,13 @@ $("resume-review").onchange = event => {
   const line = Number(input.dataset.line);
   if (input.checked) resumeAccepted.add(line); else resumeAccepted.delete(line);
   renderResumeStatus(`${resumeAccepted.size} of ${resumeChanges.length} improvements selected.`);
+  renderResumeSheet();
 };
 
 $("resume-file").onchange = async event => {
   const file = event.target.files[0], version = ++resumeVersion;
   resumeFile = null; resumeBusy = false; resumeChanges = []; resumeAccepted.clear();
-  renderResumeReview(); renderResumeStatus();
+  renderResumeReview(); renderResumeStatus(); renderResumeSheet();
   if (!file) return;
   if (!/\.(md|markdown)$/i.test(file.name) || file.size > 240000) {
     renderResumeStatus("Choose a Markdown (.md or .markdown) file under 60,000 characters.");
@@ -899,8 +921,7 @@ $("resume-file").onchange = async event => {
       renderResumeStatus("Choose a non-empty Markdown file under 60,000 characters.");
       return;
     }
-    resumeFile = {name: file.name, markdown};
-    renderResumeStatus();
+    setResume(file.name, markdown);
   } catch {
     if (resumeVersion === version) renderResumeStatus("Could not read the file. Please choose it again.");
   }
@@ -932,21 +953,228 @@ $("resume-suggest").onclick = async () => {
   }
 };
 
+// ---------------------------------------------------------------- résumé PDF layout
+// Format: "# Name", a headline line, contact lines, then "## Section" blocks. An entry is
+// "### Title · Organisation · Dates" with an optional context line and "- " bullets.
+const RESUME_TEMPLATE = `# Your Name
+Your target role · your focus · your industry
+you@example.com · +00 0000 0000 · City, Country
+yourname.dev · linkedin.com/in/yourname · github.com/yourname
+
+## Summary
+Two or three sentences: what you do now, the strongest proof of it, and what you are looking for.
+
+## Experience
+### Job title · Company · Mon YYYY – Present
+One line on what the company or product does.
+- Started with a verb: what you did, the result, and how (e.g. cut build time from 6 to 2.5 minutes by …).
+- Three to six bullets for the latest role, fewer for older ones.
+
+### Job title · Company · Mon YYYY – Mon YYYY
+- Achievement with a number where you have one.
+
+## Projects
+### Project name · YYYY
+- What it is, what it uses, and one measured result.
+
+## Skills
+- Languages: TypeScript, Python
+- Frameworks: React, Next.js
+- Tools: Git, Docker
+
+## Education
+### Degree · University · YYYY – YYYY
+Honours, grade or awards, if strong.
+`;
+
+const RESUME_SAMPLE = `# Mei Ling Tan
+Frontend Engineer · React and TypeScript · Travel booking
+meiling@example.com · +00 1234 5678 · Penang, Malaysia
+meiling.example.dev · linkedin.com/in/meiling-example · github.com/meiling-example
+
+## Summary
+Frontend engineer with four years in React and TypeScript, building booking flows used by 50,000 travellers a month. Rebuilt the booking flow, cutting drop-off by 18%. Looking for a product team that ships features end to end.
+
+## Experience
+### Frontend Engineer · Example Travel · Mar 2023 – Present
+Online booking for tours and day trips in Southeast Asia.
+- Rebuilt the booking flow in React and TypeScript, cutting checkout drop-off by 18% in two months.
+- Cut the admin dashboard load time from 8 s to under 2 s by moving to paged queries with caching.
+- Wrote the specs for three releases with design before any code, so scope changes fell from weekly to rare.
+- Set up Playwright end-to-end tests for payment, which caught four release-blocking bugs in the first quarter.
+
+### Junior Frontend Developer · Sample Studio · Jun 2021 – Feb 2023
+Agency building websites and apps for retail clients.
+- Built 12 client sites in Next.js, each passing Core Web Vitals on launch.
+- Created a shared component library that cut new-page build time roughly in half.
+
+## Projects
+### Trip Splitter · 2025
+- Expense-splitting web app for group travel (Next.js, Supabase), used by 300 people on 40 trips.
+
+## Skills
+- Languages: TypeScript, JavaScript, SQL
+- Frontend: React, Next.js, Svelte, Tailwind CSS
+- Testing and delivery: Playwright, Vitest, GitHub Actions, Vercel
+
+## Education
+### Bachelor of Computer Science · Example University · 2017 – 2021
+First-class honours.
+`;
+
+const DATE_PART = /^(?:(?:[A-Z][a-z]{2,8}\.?\s+)?(?:19|20)\d{2}|present|now|current)(?:\s*[–—-]\s*(?:(?:[A-Z][a-z]{2,8}\.?\s+)?(?:19|20)\d{2}|present|now|current))?$/i;
+
+function parseResume(markdown) {
+  const out = {name: "", headline: "", contact: [], sections: []};
+  let section = null, entry = null, beforeSections = [];
+  for (const raw of markdown.replace(/\r/g, "").split("\n")) {
+    const line = raw.trim();
+    if (!line || /^<!--.*-->$/.test(line)) continue;
+    let m;
+    if ((m = line.match(/^#\s+(.+)/)) && !out.name) { out.name = m[1]; continue; }
+    if ((m = line.match(/^##\s+(.+)/))) { section = {title: m[1], entries: [], items: []}; entry = null; out.sections.push(section); continue; }
+    if (!section) { beforeSections.push(line); continue; }
+    if ((m = line.match(/^###\s+(.+)/))) {
+      const parts = m[1].split(/\s+[·|]\s+/);
+      const dateIndex = parts.findIndex(part => DATE_PART.test(part.trim()));
+      const date = dateIndex >= 0 ? parts.splice(dateIndex, 1)[0] : "";
+      entry = {title: parts[0] || "", sub: parts.slice(1).join(" · "), date, lines: [], bullets: []};
+      section.entries.push(entry);
+      continue;
+    }
+    const bullet = line.match(/^[-*+]\s+(.+)/);
+    if (bullet) (entry ? entry.bullets : section.items).push(bullet[1]);
+    else (entry ? entry.lines : section.items).push(line);
+  }
+  [out.headline = "", ...out.contact] = beforeSections;
+  return out;
+}
+
+// Inline Markdown: **bold**, *italic*, `code`, [text](url); bare links and emails become links.
+function resumeInline(text) {
+  let html = esc(text);
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/g, (_, t, u) => `<a href="${u}">${t}</a>`)
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*]+)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "$1");
+  return html;
+}
+function contactItem(part) {
+  const p = part.trim();
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(p)) return `<a href="mailto:${esc(p)}">${esc(p)}</a>`;
+  if (/^\+?[\d\s().-]{7,}$/.test(p)) return `<a href="tel:${esc(p.replace(/[^\d+]/g, ""))}">${esc(p)}</a>`;
+  if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(p)) {
+    const shown = p.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+    return `<a href="${esc(/^https?:/.test(p) ? p : "https://" + p)}">${esc(shown)}</a>`;
+  }
+  return `<span class="muted">${resumeInline(p)}</span>`;
+}
+
+function resumeDocument(r) {
+  const contact = r.contact.map(line =>
+    `<p class="contact">${line.split(/\s+[·|]\s+/).map(contactItem).join('<span class="sep">|</span>')}</p>`).join("");
+  const sections = r.sections.map(s => {
+    const skills = /skill|technolog|tool/i.test(s.title) && !s.entries.length;
+    const items = skills
+      ? `<div class="skills">${s.items.map(item => {
+          const m = item.replace(/\*\*/g, "").match(/^([^:]{1,40}):\s*(.+)$/);
+          return m ? `<div class="k">${esc(m[1])}</div><div>${resumeInline(m[2])}</div>` : `<div></div><div>${resumeInline(item)}</div>`;
+        }).join("")}</div>`
+      : s.items.map(item => `<p class="para">${resumeInline(item)}</p>`).join("");
+    const entries = s.entries.map(e => `<div class="entry"><div class="date">${esc(e.date)}</div><div>
+        <p class="title">${resumeInline(e.title)}</p>${e.sub ? `<p class="org">${resumeInline(e.sub)}</p>` : ""}
+        ${e.lines.map(l => `<p class="ctx">${resumeInline(l)}</p>`).join("")}
+        ${e.bullets.length ? `<ul>${e.bullets.map(b => `<li>${resumeInline(b)}</li>`).join("")}</ul>` : ""}</div></div>`).join("");
+    return `<section><h2>${esc(s.title)}</h2>${items}${entries}</section>`;
+  }).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.name || "Résumé")}</title>
+<link rel="stylesheet" href="/astryx/fonts.css"><style>
+/* One column, a date rail, hairline section rules: the layout recruiters scan and parsers read.
+   Ligatures off so "fi"/"fl" extract as letters; headings have no letter-spacing so they extract as words. */
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#e9ebee}
+body{font-family:Figtree,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#3a424c;font-size:9.4pt;line-height:1.38;
+  font-variant-ligatures:none;font-feature-settings:"liga" 0,"clig" 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{width:210mm;min-height:297mm;margin:12px auto;padding:13mm 15mm;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+a{color:inherit;text-decoration:none}
+h1{font-size:22pt;line-height:1.1;font-weight:700;color:#14181d}
+.headline{margin-top:3pt;font-size:10.5pt;color:#3a424c}
+.contact{margin-top:3pt;font-size:8.6pt;color:#3a424c}.contact .sep{margin:0 5pt;color:#c4cad1}.muted{color:#79838f}
+header{padding-bottom:7pt;border-bottom:1pt solid #14181d;margin-bottom:3pt}
+section{padding-top:6pt;margin-top:6pt;border-top:.5pt solid #dde1e6}
+header+section{border-top:0;margin-top:0}
+h2{font-size:7.8pt;font-weight:700;text-transform:uppercase;color:#14181d;margin-bottom:4pt}
+.para{margin-bottom:2pt}
+.entry{display:grid;grid-template-columns:86pt 1fr;column-gap:14pt;margin-bottom:6pt;break-inside:avoid}
+.date{font-size:8.4pt;font-weight:600;white-space:nowrap;color:#14181d;padding-top:1pt;font-variant-numeric:tabular-nums}
+.title{font-size:10pt;font-weight:600;color:#14181d}
+.org{font-size:8.8pt;font-weight:500;color:#3a424c}
+.ctx{margin-top:2pt}
+/* Native markers, never positioned pseudo-elements: Chrome writes positioned boxes to the PDF
+   after the normal flow, so every bullet would extract after the last section. */
+ul{list-style:square outside;margin-top:2pt;padding-left:10pt}
+li{margin-top:1.5pt;padding-left:1pt}
+li::marker{color:#0b5563;font-size:.8em}
+.skills{display:grid;grid-template-columns:86pt 1fr;column-gap:14pt;row-gap:1.5pt}
+.skills .k{font-weight:600;color:#14181d}
+@media print{html{background:#fff}.sheet{margin:0;box-shadow:none;min-height:0}}
+</style></head><body><main class="sheet"><header><h1>${resumeInline(r.name)}</h1>
+${r.headline ? `<p class="headline">${resumeInline(r.headline)}</p>` : ""}${contact}</header>${sections}</main></body></html>`;
+}
+
+// The résumé with the selected suggestions applied, or null when a bullet no longer matches.
+function updatedResume() {
+  if (!resumeFile) return null;
+  const lines = resumeFile.markdown.split("\n");
+  for (const change of resumeChanges.filter(item => resumeAccepted.has(item.line))) {
+    const match = lines[change.line]?.match(/^([ \t]{0,3}[-*+] +)(.*?)([ \t]*\r?)$/);
+    if (!match || match[2] !== change.source) return null;
+    lines[change.line] = match[1] + change.replacement + match[3];
+  }
+  return lines.join("\n");
+}
+
 $("resume-download").onclick = () => {
   if (!resumeFile || !resumeAccepted.size) return;
-  const changes = new Map(resumeChanges.filter(item => resumeAccepted.has(item.line)).map(item => [item.line, item]));
-  const lines = resumeFile.markdown.split("\n");
-  for (const [index, change] of changes) {
-    const match = lines[index]?.match(/^([ \t]{0,3}[-*+] +)(.*?)([ \t]*\r?)$/);
-    if (!match || match[2] !== change.source) {
-      renderResumeStatus("The original bullet could not be matched. Generate suggestions again.");
-      return;
-    }
-    lines[index] = match[1] + change.replacement + match[3];
-  }
+  const text = updatedResume();
+  if (text == null) { renderResumeStatus("The original bullet could not be matched. Generate suggestions again."); return; }
   const filename = resumeFile.name.replace(/\.(md|markdown)$/i, "") + "-updated.md";
-  download(new Blob([lines.join("\n")], {type: "text/markdown;charset=utf-8"}), filename);
+  download(new Blob([text], {type: "text/markdown;charset=utf-8"}), filename);
 };
+
+function setResume(name, markdown) {
+  resumeVersion++;
+  resumeBusy = false; resumeChanges = []; resumeAccepted.clear();
+  resumeFile = {name, markdown};
+  renderResumeReview(); renderResumeStatus(); renderResumeSheet();
+}
+
+$("resume-sample").onclick = () => setResume("sample-resume.md", RESUME_SAMPLE);
+$("resume-template").onclick = () => download(new Blob([RESUME_TEMPLATE], {type: "text/markdown;charset=utf-8"}), "resume-template.md");
+$("resume-format").textContent = RESUME_TEMPLATE;
+$("resume-print").onclick = () => {
+  const frame = $("resume-sheet");
+  if (frame.classList.contains("hidden")) return;
+  frame.contentWindow.focus();
+  frame.contentWindow.print();
+};
+
+// Lay the sheet out in an iframe: the preview and the printed PDF are the same document.
+function renderResumeSheet() {
+  const frame = $("resume-sheet"), text = updatedResume();
+  $("resume-print").disabled = text == null;
+  frame.classList.toggle("hidden", text == null);
+  if (text == null) { $("resume-pages").textContent = ""; return; }
+  frame.onload = () => {
+    const doc = frame.contentDocument;
+    const sheet = doc?.querySelector(".sheet");
+    if (!sheet) return;
+    frame.style.height = doc.documentElement.scrollHeight + "px";
+    // A4 at 96 dpi is 1123 px tall; the sheet adds its own page padding.
+    const pages = Math.max(1, Math.ceil(sheet.scrollHeight / 1123 - 0.02));
+    $("resume-pages").textContent = pages === 1 ? "Fits on one page." : `${pages} pages. One page is best below about 8 years of experience: cut the oldest bullets first.`;
+  };
+  frame.srcdoc = resumeDocument(parseResume(text));
+}
 
 // ---------------------------------------------------------------- setup screen
 const SAMPLE = `# Example role — Example Co
