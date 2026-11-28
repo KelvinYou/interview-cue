@@ -66,6 +66,14 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/session", "{}", key="wrong")[0], 403)
         self.assertEqual(self.call("GET", "/api/health")[0], 200)
 
+    def test_astryx_theme_files_are_served_and_nothing_else(self):
+        status, body = self.call("GET", "/astryx/theme.css", key=None)
+        self.assertEqual(status, 200)
+        self.assertIn(b"data-astryx-theme", body)
+        self.assertEqual(self.call("GET", "/astryx/fonts/figtree-latin-400-normal.woff2", key=None)[0], 200)
+        for path in ("/astryx/README.md", "/astryx/../server.py", "/astryx/%2e%2e/server.py", "/astryx/nope.css"):
+            self.assertEqual(self.call("GET", path, key=None)[0], 404, path)
+
     def test_session_builds_cards_from_the_notes_it_was_sent(self):
         status, made = self.create()
         self.assertEqual((status, made["cards"]), (200, 2))

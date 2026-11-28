@@ -30,6 +30,10 @@ from cue.groq import api_key as groq_api_key  # noqa: E402
 from cue.session import NoCards, Session, make_args  # noqa: E402
 
 PAGE = ROOT / "web" / "index.html"
+# Vendored Astryx theme: served by exact file name only, so no request can reach outside the folder.
+ASSET_TYPES = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
+ASSETS = {p.relative_to(ROOT / "web").as_posix(): p for p in (ROOT / "web" / "astryx").rglob("*")
+          if p.is_file() and p.suffix in ASSET_TYPES}
 KEY_FILE = ROOT / ".cue-key"
 MAX_BODY = 4 * 1024 * 1024
 MAX_DOCS, MAX_DOC_CHARS = 40, 1_000_000
@@ -110,11 +114,12 @@ def make_handler(registry: Registry, key: str):
         def log_message(self, *_):  # nothing is logged: no questions, answers or notes
             pass
 
-        def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8") -> None:
+        def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8",
+                  cache: str = "no-store") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
@@ -141,6 +146,12 @@ def make_handler(registry: Registry, key: str):
             parts, _ = routed
             if not parts:
                 self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            elif parts[0] == "astryx":
+                asset = ASSETS.get("/".join(parts))
+                if asset is None:
+                    self._send(404, b"not found")
+                else:
+                    self._send(200, asset.read_bytes(), ASSET_TYPES[asset.suffix], "public, max-age=86400")
             elif parts == ["api", "health"]:
                 self._json(200, {"sessions": len(registry.sessions), "max": registry.args.max_sessions})
             elif len(parts) == 3 and parts[0] == "api" and parts[2] in ("cards", "events", "state"):
